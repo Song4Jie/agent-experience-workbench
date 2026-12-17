@@ -1,10 +1,15 @@
 # Regulated Agent Experience & Reliability Workbench
 
-**Live Interactive Demo:** `[PASTE YOUR STREAMLIT APP URL HERE]`  
-**2-Minute Architecture Walkthrough (Loom):** `[PASTE YOUR LOOM URL HERE]`
+**Live Interactive Demo:** [https://agent-experience-workbench.streamlit.app/](https://agent-experience-workbench.streamlit.app/)
 
 ## Why I Built This
-Most AI agent demos stop at the happy path. I built this multi-stage agent prototype in Python (using live openFDA/DailyMed APIs and Gemini models) to get firsthand experience with **where agent experiences break in production**—tail-latency outages, silent fallback hallucinations, prompt-context leakage, and multi-agent cost/latency taxes—and to engineer concrete observability and release-gating controls around them.
+
+Most AI agent demos stop at the happy path. I built this workbench based on lessons learned the hard way from launching production ML and GenAI products:
+
+* **Upstream data hygiene makes or breaks the agent:** Entity matching, cleaning dirty vendor feeds, and handling RAG context carefully (like never truncating critical safety text) are far easier to design up front than to patch after launch.
+* **Post-launch monitoring and cost optimization are unglamorous—until they break:** They are often the least exciting parts of the roadmap for PMs, but I learned early on how fast unmonitored models erode user trust (for example, watching a production time-series Sales Change Detection model flood field teams with false alerts when COVID hit).
+
+My goal wasn't just to build a working agent—it was to build the surrounding reliability layer that catches what actually goes wrong in production: tail-latency outages, silent fallback hallucinations, prompt-context leakage, and the real latency and cost trade-offs of multi-agent verification.
 
 ## System Architecture (Deterministic Code for Rules, LLMs for Synthesis)
 ```text
