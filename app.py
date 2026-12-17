@@ -913,8 +913,9 @@ with tab1:
 
     if st.session_state.last_run:
         lr = st.session_state.last_run
-        m1, m2, m3, m4 = st.columns(4)
-        m1.metric("Selected NBA Arm", lr["rl_decision"]["selected_channel"])
+        m1, m2, m3, m4 = st.columns([2, 1, 1, 1])
+        clean_channel = lr["rl_decision"]["selected_channel"].split(": ", 1)[-1]
+        m1.metric("Recommended Next Best Action Channel", clean_channel)
         m2.metric("Quarantined Rows", len(lr["quarantined_df"]))
         m3.metric("NPP Touches (14d)", f"{lr['omni_summary']['npp_touches_14d']} / 3")
         m4.metric("Label Status", lr["label_data"]["status"].upper())
