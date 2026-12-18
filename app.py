@@ -40,6 +40,7 @@ MOCK_HCPS = [
         "country": "US",
         "email_opt_in": True,
         "nba_priority_score": 92,
+        "detected_friction": "Tolerability Barrier (Neutropenia & Diarrhea Management)",
         "last_call_summary": (
             "Asked about managing neutropenia and diarrhea in first-line mTNBC patients; "
             "skeptical about real-world tolerability."
@@ -54,6 +55,7 @@ MOCK_HCPS = [
         "country": "DE",
         "email_opt_in": False,
         "nba_priority_score": 88,
+        "detected_friction": "Clinical Evidence Gap (UDCA-Inadequate PBC Responders)",
         "last_call_summary": (
             "Interested in PBC patients with inadequate response to UDCA; "
             "requested approved efficacy data only."
@@ -68,6 +70,7 @@ MOCK_HCPS = [
         "country": "US",
         "email_opt_in": True,
         "nba_priority_score": 74,
+        "detected_friction": "Access Friction (Missed Visit — Digital Follow-Up Requested)",
         "last_call_summary": (
             "Missed last scheduled office visit; office staff asked for a brief digital follow-up."
         ),
@@ -947,6 +950,7 @@ with tab1:
         with left:
             st.subheader("Agent Output")
             st.caption(f"Served by: {lr['served_by']}")
+            st.markdown(f"🎯 **Detected Friction:** `{lr['hcp']['detected_friction']}`")
             if lr["label_data"]["status"] != "verified":
                 st.error(lr["brief"])
             else:
