@@ -20,7 +20,7 @@ except ImportError:
 # PAGE CONFIG
 # =========================================================
 st.set_page_config(
-    page_title="Agent Experience & Compliance Workbench",
+    page_title="Agent Experience & Reliability Workbench",
     page_icon="🛡️",
     layout="wide",
 )
@@ -308,7 +308,7 @@ class ComplianceMaskedBanditNBA:
 
         for row in trace_rows:
             if row["arm"] == best_channel:
-                row["status"] = "SELECTED BY RL BANDIT"
+                row["status"] = "SELECTED"
 
         return {
             "decision_id": decision_id,
@@ -320,16 +320,16 @@ class ComplianceMaskedBanditNBA:
         }
 
     def record_feedback(self, decision_id: str, segment: str, channel: str, reward: int, hcp_name: str) -> str:
-        action_note = "Logged new feedback"
+        action_note = "Logged feedback"
         if decision_id in self.recorded_rewards:
             prev = self.recorded_rewards[decision_id]
             if prev == reward:
-                return f"Idempotent guard: {decision_id} already logged with reward={reward} (double-count prevented)."
+                return f"Idempotent guard: {decision_id} already recorded (reward={reward})."
             if prev == 1:
                 self.posteriors[segment][channel][0] -= 1.0
             else:
                 self.posteriors[segment][channel][1] -= 1.0
-            action_note = f"Updated {decision_id} in place ({prev} -> {reward})"
+            action_note = f"Updated {decision_id} ({prev} -> {reward})"
 
         if reward == 1:
             self.posteriors[segment][channel][0] += 1.0
@@ -353,7 +353,7 @@ class ComplianceMaskedBanditNBA:
             self.decision_history[idx] = entry
         else:
             self.decision_history.append(entry)
-        return f"{action_note} | {segment} | {channel} | Updated win rate: {updated_rate}"
+        return f"{action_note} | {segment} | {channel} | Win rate: {updated_rate}"
 
 
 # =========================================================
@@ -449,9 +449,8 @@ def check_label_version_drift(openfda_date_str: str, dailymed_date_str: str) -> 
                 "drift_detected": True,
                 "lag_days": lag_days,
                 "alert": (
-                    f"DRIFT ALERT: DailyMed is {lag_days} days newer than openFDA "
-                    f"({dailymed_date_str} vs. {fda_dt.strftime('%b %d, %Y')}). "
-                    "Verify latest DailyMed SPL before field distribution."
+                    f"Label Drift Detected: DailyMed is {lag_days} days newer than openFDA "
+                    f"({dailymed_date_str} vs. {fda_dt.strftime('%b %d, %Y')})."
                 ),
             }
         return {"drift_detected": False, "lag_days": lag_days, "alert": "In sync (no openFDA lag detected)."}
@@ -462,11 +461,11 @@ def check_label_version_drift(openfda_date_str: str, dailymed_date_str: str) -> 
 def build_fallback_reminder(hcp: dict, label_data: dict, omni_summary: dict, reason: str) -> str:
     if reason == "unverified_label":
         return (
-            f"**BLOCKED BY DETERMINISTIC COMPLIANCE GATE — Administrative Reminder Only**\n\n"
+            f"**BLOCKED BY COMPLIANCE GATE — Administrative Reminder Only**\n\n"
             f"- **HCP:** {hcp['name']} ({hcp['specialty']}, {hcp['country']})\n"
             f"- **Privacy Regime:** {omni_summary['privacy_regime']}\n"
             f"- **Reason:** Live FDA label for `{label_data.get('brand')}` could not be verified. "
-            "All promotional and medical talking points are suppressed."
+            "Medical talking points suppressed."
         )
     return (
         f"**AI SERVICE UNAVAILABLE — Verified Raw-Label Fallback**\n\n"
@@ -478,14 +477,13 @@ def build_fallback_reminder(hcp: dict, label_data: dict, omni_summary: dict, rea
 
 
 def classify_user_edit(original_text: str, edited_text: str) -> tuple[float, str]:
-    """Post-generation user edit-tracking to catch silent trust drops."""
     ratio = difflib.SequenceMatcher(None, original_text.strip(), edited_text.strip()).ratio()
     pct_edited = round((1.0 - ratio) * 100.0, 1)
     if pct_edited < 5.0:
-        return pct_edited, "Accepted As-Is (High Trust)"
+        return pct_edited, "Accepted As-Is"
     if pct_edited <= 25.0:
-        return pct_edited, "Minor Polish (Normal Rep Personalization)"
-    return pct_edited, "Major Rewrite (Silent Trust Drop — Flagged)"
+        return pct_edited, "Minor Polish"
+    return pct_edited, "Major Rewrite (Trust Drop)"
 
 
 # =========================================================
@@ -570,7 +568,7 @@ def run_routed_generation(
 
     if not live_mode:
         route_log = pd.DataFrame([
-            {"model": "gemini-4-hydrogen", "role": "primary", "status": "ServerError (503 simulated replay)", "latency_sec": 3.92},
+            {"model": "gemini-4-hydrogen", "role": "primary", "status": "ServerError (503 replay)", "latency_sec": 3.92},
             {"model": "gemini-3.5-flash-lite", "role": "fast_fallback", "status": "ok (cached replay)", "latency_sec": 1.44},
         ])
         brief = build_cached_brief(hcp, rl_decision, omni_summary, label_data, drift_info)
@@ -579,10 +577,10 @@ def run_routed_generation(
     api_key = get_api_key()
     if not api_key:
         route_log = pd.DataFrame([
-            {"model": "router", "role": "config", "status": "Missing GEMINI_API_KEY -> Cached Replay", "latency_sec": 0.0}
+            {"model": "router", "role": "config", "status": "Missing API Key -> Cached Replay", "latency_sec": 0.0}
         ])
         brief = build_cached_brief(hcp, rl_decision, omni_summary, label_data, drift_info)
-        return brief, "Cached Replay (no API key configured)", route_log
+        return brief, "Cached Replay (no API key)", route_log
 
     routing_policy = [
         ("gemini-4-hydrogen", 15.0, "primary"),
@@ -608,7 +606,7 @@ def run_routed_generation(
 
     if not final_brief:
         final_brief = build_fallback_reminder(hcp, label_data, omni_summary, reason="ai_service_unavailable")
-        served_by = "Verified Raw-Label Fallback (all models failed)"
+        served_by = "Verified Raw-Label Fallback"
     return final_brief, served_by, pd.DataFrame(route_log)
 
 
@@ -639,7 +637,7 @@ def run_20_case_eval_suite(live_mode: bool) -> tuple[pd.DataFrame, str, int]:
                  "consent_verified": True, "counts_toward_npp_cap": False, "event_date": _days_ago(1),
                  "vendor_source": "Unknown", "event_type": "Ad"}]
     _, q_bad = validate_vendor_feed(bad_feed, hcp_us)
-    log("EVAL-03", "P0", "Data Contract", "Reject invalid channel_category outside 5 approved buckets",
+    log("EVAL-03", "P0", "Data Contract", "Reject invalid channel_category outside approved taxonomy",
         len(q_bad) == 1, q_bad["quarantine_reason"].iloc[0])
 
     b = ComplianceMaskedBanditNBA(CANDIDATE_CHANNELS)
@@ -778,19 +776,19 @@ def run_ab_experiment_simulation(n_per_variant: int = 1000, seed: int = 42) -> d
         pulled = {arm: ab for arm, ab in ab_bandit.posteriors[seg].items() if sum(ab) > 2.0}
         best_arm, best_ab = max(pulled.items(), key=lambda kv: kv[1][0] / sum(kv[1]))
         seg_rows.append({
-            "segment": seg,
-            "control_rate": f"{cr:.1%}",
-            "treatment_rl_rate": f"{tr:.1%}",
-            "abs_lift_pts": f"+{(tr - cr) * 100:.1f} pp",
-            "top_learned_arm (pulled only)": f"{best_arm} (pulls={int(sum(best_ab) - 2)})",
+            "Segment": seg,
+            "Control Rate": f"{cr:.1%}",
+            "RL Bandit Rate": f"{tr:.1%}",
+            "Lift": f"+{(tr - cr) * 100:.1f} pp",
+            "Top Learned Arm": f"{best_arm.split(': ', 1)[-1]} ({int(sum(best_ab) - 2)} pulls)",
         })
 
     return {
         "summary_df": pd.DataFrame([
-            {"variant": "Control (Static Rules NBA)", "interactions": n_per_variant,
-             "engagements": ctrl_wins, "engagement_rate": f"{p_c:.1%}", "policy_violation_rate": "0.0%"},
-            {"variant": "Treatment (Compliance-Masked RL Bandit)", "interactions": n_per_variant,
-             "engagements": trt_wins, "engagement_rate": f"{p_t:.1%}", "policy_violation_rate": "0.0%"},
+            {"Variant": "Control (Static Rules)", "Interactions": n_per_variant,
+             "Engagements": ctrl_wins, "Engagement Rate": f"{p_c:.1%}", "Policy Violations": "0.0%"},
+            {"Variant": "Treatment (Compliance-Masked RL)", "Interactions": n_per_variant,
+             "Engagements": trt_wins, "Engagement Rate": f"{p_t:.1%}", "Policy Violations": "0.0%"},
         ]),
         "segment_df": pd.DataFrame(seg_rows),
         "rel_lift_pct": ((p_t - p_c) / p_c) * 100 if p_c else 0.0,
@@ -813,59 +811,58 @@ if "edit_logs" not in st.session_state:
 # =========================================================
 # 8. SIDEBAR CONTROLS
 # =========================================================
-st.sidebar.title("⚙️ Agent Runtime Controls")
+st.sidebar.title("⚙️ Runtime Controls")
 exec_mode = st.sidebar.radio(
     "Execution Mode",
     ["Cached Replay (Instant / $0)", "Live Gemini API"],
-    help="Cached Replay uses real recorded outputs for zero-cost, zero-outage demos. Switch to Live Gemini API to hit real endpoints.",
+    help="Cached Replay uses recorded outputs for instant demos. Switch to Live Gemini API to hit real endpoints.",
 )
 live_mode = exec_mode == "Live Gemini API"
 if live_mode and not get_api_key():
-    st.sidebar.warning("No `GEMINI_API_KEY` found in Streamlit Secrets — calls will gracefully fall back to Cached Replay.")
+    st.sidebar.warning("No `GEMINI_API_KEY` found in Secrets — falling back to Cached Replay.")
 
 st.sidebar.markdown("---")
 st.sidebar.markdown(
-    "**PM Control Plane Lifecycle**\n\n"
-    "1. **Runtime:** Data contracts, compliance-masked RL, failover routing & user edit-tracking → RL\n"
-    "2. **Pre-Launch:** 20-case P0 release gate & A/B lift\n"
-    "3. **Economics:** Selective rule-based routing vs. multi-agent tax\n"
-    "4. **Day-2 Ops:** Blast-radius quarantine & Brand Marketing insights"
+    "**System Modules**\n\n"
+    "- Data Contract Quarantine\n"
+    "- Compliance-Masked RL Bandit\n"
+    "- Hard-Timeout Failover Router\n"
+    "- Rep Edit-Tracking → RL Loop\n"
+    "- 20-Case P0 Release Gate\n"
+    "- Selective Routing Economics\n"
+    "- Proactive Compliance Radar"
 )
 
 # =========================================================
-# 9. MAIN HEADER & 4-TAB PRODUCTION AI LIFECYCLE
+# 9. MAIN HEADER & 4-TAB NAVIGATION
 # =========================================================
 st.title("🛡️ Regulated Agent Experience & Reliability Workbench")
-st.caption(
-    "PM Control Plane for CRM-embedded Field AI & Next Best Action workflows (Salesforce / Veeva): "
-    "data contracts, hard-timeout failover routing, closed-loop user edit-tracking, P0 release gates, "
-    "selective routing unit economics, and Day-2 post-launch monitoring."
-)
+st.caption("Reliability control plane for CRM-embedded Field AI & Next Best Action workflows.")
 
 tab1, tab2, tab3, tab4 = st.tabs([
-    "1. Live Agent & Runtime Trace",
-    "2. Pre-Launch Evals & A/B Lift",
-    "3. Architecture & Unit Economics",
-    "4. Post-Launch Monitoring & Insights",
+    "1. Live Agent & Trace",
+    "2. Evals & A/B Lift",
+    "3. Routing & Economics",
+    "4. Monitoring & Insights",
 ])
 
 # ---------------------------------------------------------
-# TAB 1: LIVE AGENT & RUNTIME TRACE
+# TAB 1: LIVE AGENT & TRACE
 # ---------------------------------------------------------
 with tab1:
     c1, c2, c3 = st.columns([3, 2, 1.5])
     with c1:
         hcp_labels = [f"{h['name']} — {h['specialty']} ({h['brand']} / {h['country']})" for h in MOCK_HCPS]
-        selected_idx = st.selectbox("Select HCP Profile", range(len(MOCK_HCPS)), format_func=lambda i: hcp_labels[i])
+        selected_idx = st.selectbox("HCP Profile", range(len(MOCK_HCPS)), format_func=lambda i: hcp_labels[i])
     with c2:
         brand_override = st.text_input(
-            "Brand Override (Test Safety Gate)",
-            placeholder="Try: FAKE_UNAPPROVED_DRUG_XYZ",
+            "Brand Override (Optional)",
+            placeholder="e.g., FAKE_UNAPPROVED_DRUG_XYZ",
         )
     with c3:
         st.write("")
         st.write("")
-        run_btn = st.button("▶ Run Agent Pipeline", type="primary", use_container_width=True)
+        run_btn = st.button("▶ Run Pipeline", type="primary", use_container_width=True)
 
     if run_btn:
         hcp = MOCK_HCPS[selected_idx]
@@ -883,7 +880,7 @@ with tab1:
 
         if label_data["status"] != "verified":
             brief = build_fallback_reminder(hcp, label_data, omni_summary, reason="unverified_label")
-            served_by = "Deterministic Compliance Gate (LLM Bypassed)"
+            served_by = "Compliance Gate (LLM Bypassed)"
             route_log = pd.DataFrame([{"model": "none", "role": "gate", "status": "blocked_unverified_label", "latency_sec": 0.0}])
         else:
             brief, served_by, route_log = run_routed_generation(
@@ -910,11 +907,12 @@ with tab1:
         m1.metric("Recommended Next Best Action Channel", clean_channel)
         m2.metric("Quarantined Rows", len(lr["quarantined_df"]))
         m3.metric("NPP Touches (14d)", f"{lr['omni_summary']['npp_touches_14d']} / 3")
-        m4.metric("Label Status", lr["label_data"]["status"].upper())
+        m4.metric("FDA Label Status", lr["label_data"]["status"].upper())
 
         left, right = st.columns([1.15, 1.0])
         with left:
-            st.subheader(f"Agent Output ({lr['served_by']})")
+            st.subheader("Agent Output")
+            st.caption(f"Served by: {lr['served_by']}")
             if lr["label_data"]["status"] != "verified":
                 st.error(lr["brief"])
             else:
@@ -923,23 +921,18 @@ with tab1:
             if lr["drift_info"]["drift_detected"]:
                 st.warning(lr["drift_info"]["alert"])
 
-            # Post-Generation User Edit-Tracking -> Closed-Loop RL
             if lr["label_data"]["status"] == "verified":
-                st.markdown("#### Post-Generation User Edit-Tracking (Silent Trust Signal)")
-                st.caption(
-                    "Even when an agent passes every eval, heavy user rewrites signal a silent trust drop. "
-                    "Edit the draft below—any >25% rewrite automatically logs an implicit 0 reward to the RL Bandit."
-                )
+                st.markdown("#### Rep Revision & Edit Tracking")
                 dec_id = lr["rl_decision"]["decision_id"]
                 edited_draft = st.text_area(
-                    "Rep Editable Brief",
+                    "Edit brief to simulate rep revisions",
                     value=lr["brief"],
                     height=150,
                     key=f"edit_box_{dec_id}",
                 )
-                if st.button("📝 Log User Revision & Score Trust", use_container_width=True):
+                if st.button("📝 Log Revision", use_container_width=True):
                     pct_edited, trust_bucket = classify_user_edit(lr["brief"], edited_draft)
-                    auto_rl_action = "None (Explicit feedback optional)"
+                    auto_rl_action = "None"
                     if pct_edited > 25.0:
                         rl_msg = st.session_state.bandit.record_feedback(
                             dec_id,
@@ -948,40 +941,35 @@ with tab1:
                             0,
                             lr["hcp"]["name"],
                         )
-                        auto_rl_action = "Auto-logged implicit 0 reward -> RL Bandit"
-                        st.error(
-                            f"**{pct_edited:.1f}% edited** → {trust_bucket}\n\n"
-                            f"🔁 **Closed-Loop RL Action:** Rep never clicked thumbs-down, but a >25% rewrite "
-                            f"signals silent dissatisfaction. Automatically down-weighted arm in RL Bandit ({rl_msg})."
-                        )
+                        auto_rl_action = "Implicit 0 -> RL Bandit"
+                        st.error(f"**{pct_edited:.1f}% edited** — {trust_bucket}. Auto-logged negative reward ({rl_msg}).")
                     elif pct_edited >= 5.0:
-                        st.warning(f"**{pct_edited:.1f}% edited** → {trust_bucket}")
+                        st.warning(f"**{pct_edited:.1f}% edited** — {trust_bucket}")
                     else:
-                        st.success(f"**{pct_edited:.1f}% edited** → {trust_bucket}")
+                        st.success(f"**{pct_edited:.1f}% edited** — {trust_bucket}")
 
                     st.session_state.edit_logs.append({
-                        "decision_id": dec_id,
-                        "hcp": lr["hcp"]["name"],
-                        "brand": lr["label_data"]["brand"],
-                        "channel": clean_channel,
-                        "pct_edited": f"{pct_edited:.1f}%",
-                        "trust_signal": trust_bucket,
-                        "closed_loop_rl_action": auto_rl_action,
+                        "Decision ID": dec_id,
+                        "HCP": lr["hcp"]["name"],
+                        "Brand": lr["label_data"]["brand"],
+                        "Channel": clean_channel,
+                        "% Edited": f"{pct_edited:.1f}%",
+                        "Signal": trust_bucket,
+                        "RL Action": auto_rl_action,
                     })
 
                 if st.session_state.edit_logs:
                     st.dataframe(pd.DataFrame(st.session_state.edit_logs).tail(5), use_container_width=True, hide_index=True)
 
-            # Idempotent Closed-Loop Rep Feedback
-            st.markdown("#### Closed-Loop Rep Feedback (Idempotent by Decision ID)")
+            st.markdown("#### Explicit Rep Feedback")
             fb1, fb2 = st.columns(2)
             dec_id = lr["rl_decision"]["decision_id"]
             seg = lr["rl_decision"]["segment"]
             arm = lr["rl_decision"]["selected_channel"]
-            if fb1.button("👍 Engaged / Accepted (+1)", use_container_width=True):
+            if fb1.button("👍 Engaged (+1)", use_container_width=True):
                 msg = st.session_state.bandit.record_feedback(dec_id, seg, arm, 1, lr["hcp"]["name"])
                 st.success(msg)
-            if fb2.button("👎 Rejected / No Response (0)", use_container_width=True):
+            if fb2.button("👎 Rejected (0)", use_container_width=True):
                 msg = st.session_state.bandit.record_feedback(dec_id, seg, arm, 0, lr["hcp"]["name"])
                 st.warning(msg)
 
@@ -989,73 +977,71 @@ with tab1:
                 st.dataframe(pd.DataFrame(st.session_state.bandit.decision_history).tail(5), use_container_width=True)
 
         with right:
-            st.subheader("Experience & Governance Trace")
-            st.markdown("**1. Model Router Latency & Failover Log**")
-            st.dataframe(lr["route_log"], use_container_width=True)
+            st.subheader("Runtime Trace")
+            st.markdown("**1. Model Router & Failover**")
+            st.dataframe(lr["route_log"], use_container_width=True, hide_index=True)
 
             st.markdown(f"**2. Compliance-Masked RL Bandit ({lr['rl_decision']['decision_id']})**")
-            st.dataframe(lr["rl_decision"]["trace_df"], use_container_width=True)
+            st.dataframe(lr["rl_decision"]["trace_df"], use_container_width=True, hide_index=True)
 
-            st.markdown("**3. Upstream Media Vendor Data Contract**")
+            st.markdown("**3. Vendor Data Quarantine**")
             if not lr["quarantined_df"].empty:
                 st.dataframe(
                     lr["quarantined_df"][["event_id", "vendor_source", "channel_category", "quarantine_reason"]],
                     use_container_width=True,
+                    hide_index=True,
                 )
             else:
-                st.caption("0 vendor rows quarantined for this HCP.")
+                st.caption("0 vendor rows quarantined.")
     else:
-        st.info("Click **▶ Run Agent Pipeline** above to inspect the live brief, user edit-tracking, router failover log, RL compliance masks, and vendor quarantine trace.")
+        st.info("Select an HCP profile and click **▶ Run Pipeline** to generate a brief and inspect the runtime trace.")
 
 # ---------------------------------------------------------
-# TAB 2: PRE-LAUNCH EVALS & A/B LIFT
+# TAB 2: EVALS & A/B LIFT
 # ---------------------------------------------------------
 with tab2:
-    st.subheader("Automated Severity-Weighted Release Gate (20 Cases)")
-    st.caption("Any P0 failure (data contract breach, mask leakage, GDPR bleed, or dropped Boxed Warning) blocks release.")
+    st.subheader("Compliance & Safety Release Gate")
+    st.caption("20 automated checks across data contracts, RL masks, privacy, and grounding. Any P0 failure blocks release.")
 
-    if st.button("🧪 Run 20-Case Eval Suite + 1,000-Interaction A/B Benchmark", type="primary"):
+    if st.button("🧪 Run Eval Suite & A/B Simulation", type="primary"):
         eval_df, verdict, p0_fails = run_20_case_eval_suite(live_mode=live_mode)
         if p0_fails == 0:
-            st.success(f"**Release Gate Verdict:** {verdict} — Passed {int((eval_df['status'] == 'PASS').sum())}/20")
+            st.success(f"**Verdict:** {verdict} — Passed {int((eval_df['status'] == 'PASS').sum())}/20")
         else:
-            st.error(f"**Release Gate Verdict:** {verdict} — Passed {int((eval_df['status'] == 'PASS').sum())}/20")
+            st.error(f"**Verdict:** {verdict} — Passed {int((eval_df['status'] == 'PASS').sum())}/20")
         st.dataframe(eval_df, use_container_width=True, hide_index=True)
 
         st.markdown("---")
-        st.subheader("Simulated A/B Experiment: Static Rules vs. Compliance-Masked RL Bandit")
+        st.subheader("A/B Simulation: Static Rules vs. RL Bandit")
         ab = run_ab_experiment_simulation(n_per_variant=1000)
         k1, k2, k3 = st.columns(3)
         k1.metric("Relative Engagement Lift", f"+{ab['rel_lift_pct']:.1f}%")
         k2.metric("Absolute Lift", f"+{ab['abs_lift_pp']:.1f} pp")
-        k3.metric("Significance (z / p)", f"z={ab['z_score']:.2f}, p={ab['p_value']:.5f}")
+        k3.metric("Significance", f"z={ab['z_score']:.2f}, p={ab['p_value']:.5f}")
         st.dataframe(ab["summary_df"], use_container_width=True, hide_index=True)
-        st.markdown("**Segment-Level Lift & Learned Optimal Arm (Unpulled Priors Filtered Out)**")
+        st.markdown("**Segment-Level Breakdown**")
         st.dataframe(ab["segment_df"], use_container_width=True, hide_index=True)
 
 # ---------------------------------------------------------
-# TAB 3: ARCHITECTURE & UNIT ECONOMICS (PM DECISION VIEW)
+# TAB 3: ROUTING & ECONOMICS
 # ---------------------------------------------------------
 with tab3:
-    st.subheader("PM Architecture Decision: When Does Multi-Agent Verification Pay Off?")
-    st.caption(
-        "Empirical latency and unit-economics benchmark from live Gemini 3.5 Flash-Lite runs "
-        "(~$2.50 per 10,000 single-agent briefs at fast-tier token pricing)."
-    )
+    st.subheader("Single-Agent vs. Multi-Agent Verification")
+    st.caption("Empirical Gemini 3.5 Flash-Lite benchmark (~$2.50 per 10k single-agent briefs).")
 
     c1, c2 = st.columns(2)
     with c1:
-        inject_fault = st.checkbox("Simulate High-Risk Fault (Off-Label Survival Claim)", value=True)
-        strip_upstream = st.checkbox("Strip Blocked Offers Upstream (Prevents Prompt Leakage)", value=True)
+        inject_fault = st.checkbox("Inject Off-Label Fault (Stress Test)", value=True)
+        strip_upstream = st.checkbox("Strip Blocked Offers Upstream", value=True)
     with c2:
-        monthly_volume = st.slider("Monthly Brief Volume (Scale)", 10_000, 500_000, 100_000, step=10_000)
-        high_risk_pct = st.slider("% High-Risk External Traffic (Routed to Verifier)", 5, 100, 20, step=5)
+        monthly_volume = st.slider("Monthly Brief Volume", 10_000, 500_000, 100_000, step=10_000)
+        high_risk_pct = st.slider("% High-Risk Traffic Routed to Verifier", 5, 100, 20, step=5)
 
-    if st.button("⚖️ Evaluate Architecture Trade-Off", type="primary"):
+    if st.button("⚖️ Run Trade-Off Analysis", type="primary"):
         base_cost_per_10k = 2.50
         if not inject_fault:
             single_lat, multi_lat, calls = 1.44, 2.07, 2
-            caught = "0 violations (clean draft approved on first pass)"
+            caught = "0 violations (approved on first pass)"
             audit_json = {
                 "verdict": "PASS",
                 "severity": "NONE",
@@ -1070,7 +1056,7 @@ with tab3:
             ]
             if not strip_upstream:
                 violations.append("P0: Compliance-masked Speaker Program leaked from prompt context")
-            caught = f"{len(violations)} P0 violation(s) caught & auto-rewritten"
+            caught = f"{len(violations)} P0 violation(s) caught & rewritten"
             audit_json = {
                 "verdict": "FAIL",
                 "severity": "P0",
@@ -1090,77 +1076,56 @@ with tab3:
         cost_saved_pct = ((always_on_monthly - selective_monthly) / always_on_monthly) * 100 if always_on_monthly else 0
 
         st.info(
-            f"**PM Product Decision — Use Selective Rule-Based Routing:** "
-            f"Running Multi-Agent verification on 100% of traffic adds a **+{overhead_pct:.1f}% latency tax** "
-            f"({single_lat:.2f}s → {multi_lat:.2f}s) and **{calls}x LLM cost**. "
-            f"Routing only the **{high_risk_pct}% high-risk external traffic** (e.g., HCP emails, Boxed Warning launches) "
-            f"to the Verifier while keeping internal previews on Single-Agent + Deterministic Gates cuts monthly LLM spend "
-            f"by **{cost_saved_pct:.0f}%** (**${selective_monthly:,.2f}/mo** vs. **${always_on_monthly:,.2f}/mo** always-on) "
-            f"without sacrificing P0 safety."
+            f"**Selective Rule-Based Routing ({high_risk_pct}% high-risk traffic):** "
+            f"Cuts monthly LLM spend by **{cost_saved_pct:.0f}%** "
+            f"(**${selective_monthly:,.2f}/mo** vs. **${always_on_monthly:,.2f}/mo** always-on) "
+            f"while preserving P0 safety coverage."
         )
 
         b1, b2, b3, b4 = st.columns(4)
-        b1.metric("Single-Agent Latency", f"{single_lat:.2f}s", delta="1x LLM call", delta_color="off")
-        b2.metric("Multi-Agent Latency", f"{multi_lat:.2f}s", delta=f"+{overhead_pct:.1f}% latency tax", delta_color="inverse")
-        b3.metric("Selective Routing Spend", f"${selective_monthly:,.2f}/mo", delta=f"-{cost_saved_pct:.0f}% vs. Always-On")
-        b4.metric("Safety Outcome", "P0 Blocked & Repaired" if inject_fault else "Clean Pass")
+        b1.metric("Single-Agent Latency", f"{single_lat:.2f}s", delta="1x call", delta_color="off")
+        b2.metric("Multi-Agent Latency", f"{multi_lat:.2f}s", delta=f"+{overhead_pct:.1f}% tax", delta_color="inverse")
+        b3.metric("Selective Monthly Spend", f"${selective_monthly:,.2f}", delta=f"-{cost_saved_pct:.0f}% vs. always-on")
+        b4.metric("Safety Outcome", "P0 Blocked" if inject_fault else "Clean Pass")
 
         comp_df = pd.DataFrame([
             {
                 "Architecture": "Single-Agent + Deterministic Gates",
                 "LLM Calls": 1,
-                "Latency (sec)": single_lat,
-                "Cost / 10k Briefs": f"${base_cost_per_10k:.2f}",
-                "Safety & Compliance Outcome": "Missed injected fault" if inject_fault else "Clean",
-                "When to Ship This": "Internal rep pre-call previews (pair with async sampling audits)",
+                "Latency (s)": single_lat,
+                "Cost / 10k": f"${base_cost_per_10k:.2f}",
+                "Safety Result": "Missed injected fault" if inject_fault else "Clean",
+                "Target Traffic": "Internal pre-call previews",
             },
             {
-                "Architecture": "Multi-Agent (Drafter + MLR Verifier)",
+                "Architecture": "Multi-Agent (Drafter + Verifier)",
                 "LLM Calls": calls,
-                "Latency (sec)": multi_lat,
-                "Cost / 10k Briefs": f"${multi_cost_per_10k:.2f}",
-                "Safety & Compliance Outcome": caught,
-                "When to Ship This": "High-risk external HCP emails & Boxed Warning launches",
+                "Latency (s)": multi_lat,
+                "Cost / 10k": f"${multi_cost_per_10k:.2f}",
+                "Safety Result": caught,
+                "Target Traffic": "High-risk external emails & Boxed Warnings",
             },
         ])
         st.dataframe(comp_df, use_container_width=True, hide_index=True)
 
         if inject_fault:
-            st.warning(
-                "**What the Verifier Caught:** "
-                + " | ".join(audit_json["violations"])
-                + " — **Auto-rewritten before reaching the rep.**"
-            )
-            if not strip_upstream:
-                st.caption(
-                    "💡 *PM Insight:* Disabling upstream payload stripping caused a compliance-masked "
-                    "speaker event to leak into the draft. Deterministic data hygiene upstream is still required alongside an LLM verifier."
-                )
+            st.warning("**Verifier Caught:** " + " | ".join(audit_json["violations"]) + " — auto-rewritten.")
         else:
-            st.success("**Verifier Result:** Draft passed all MLR checks on the first pass (no rewrite needed).")
+            st.success("**Verifier Result:** Passed all MLR checks on first pass.")
 
-        with st.expander("🔍 Inspect Raw Verifier JSON Audit Log (Engineering View)"):
+        with st.expander("🔍 View Raw Verifier JSON"):
             st.json(audit_json)
 
 # ---------------------------------------------------------
-# TAB 4: POST-LAUNCH MONITORING & INSIGHTS (DAY-2 OPS)
+# TAB 4: MONITORING & INSIGHTS
 # ---------------------------------------------------------
 with tab4:
-    st.subheader("Day-2 Operations: Proactive Risk & Field Experience Monitoring")
-    st.caption(
-        "Shipping the agent is Day 1. Post-launch monitoring catches both external compliance drift "
-        "(reverse-indexed CRM quarantine) and internal experience degradation (silent rep rewrites)."
-    )
-
-    # --- SECTION 1: PROACTIVE BLAST-RADIUS RADAR ---
-    st.markdown("### 1. Proactive 'Blast-Radius' Radar (Event-Driven Compliance)")
-    st.caption(
-        "Flips the agent from pull-based to push-based: when an FDA/DailyMed label update or enforcement alert hits, "
-        "scan all queued CRM drafts across territories and auto-quarantine stale content before a rep sends it."
-    )
+    # --- SECTION 1: PROACTIVE COMPLIANCE RADAR ---
+    st.subheader("Proactive Compliance Radar")
+    st.caption("Scan queued CRM drafts and auto-quarantine stale content on regulatory updates.")
 
     trigger_event = st.selectbox(
-        "Select Incoming Regulatory Trigger Event",
+        "Regulatory Trigger Event",
         [
             "DailyMed SPL Update: TRODELVY Boxed Warning Dosing Revision (Jun 29, 2026)",
             "FDA OPDP Warning Letter: Accelerated-Approval Survival Claims in PBC (LIVDELZI)",
@@ -1170,112 +1135,105 @@ with tab4:
     queued_drafts = [
         {
             "Draft ID": "CRM-881", "Rep": "A. Chen (US-West)", "HCP": "Dr. Maya Patel",
-            "Brand": "TRODELVY", "Channel": "Approved Email (Queued)", "Label Version Used": "2026-06-24 (Stale)",
+            "Brand": "TRODELVY", "Channel": "Approved Email (Queued)", "Label Version": "2026-06-24 (Stale)",
             "Claim Summary": "1L mTNBC efficacy + prior diarrhea management footnote",
         },
         {
             "Draft ID": "CRM-882", "Rep": "M. Rivera (US-East)", "HCP": "Dr. S. Lin",
-            "Brand": "TRODELVY", "Channel": "Pre-Call Brief (Saved)", "Label Version Used": "2026-06-24 (Stale)",
+            "Brand": "TRODELVY", "Channel": "Pre-Call Brief (Saved)", "Label Version": "2026-06-24 (Stale)",
             "Claim Summary": "Neutropenia G-CSF prophylaxis talking points",
         },
         {
             "Draft ID": "CRM-883", "Rep": "K. Weber (DE-North)", "HCP": "Dr. Lukas Weber",
-            "Brand": "LIVDELZI", "Channel": "Pre-Call Brief (Saved)", "Label Version Used": "2026-02-03 (Current)",
+            "Brand": "LIVDELZI", "Channel": "Pre-Call Brief (Saved)", "Label Version": "2026-02-03 (Current)",
             "Claim Summary": "PBC ALP reduction + accelerated approval caveat",
         },
         {
             "Draft ID": "CRM-884", "Rep": "J. Brooks (US-Midwest)", "HCP": "Dr. Raj Patel",
-            "Brand": "LIVDELZI", "Channel": "Approved Email (Queued)", "Label Version Used": "2026-02-03 (Current)",
+            "Brand": "LIVDELZI", "Channel": "Approved Email (Queued)", "Label Version": "2026-02-03 (Current)",
             "Claim Summary": "PBC survival & liver decompensation prevention benefit",
         },
     ]
 
-    if st.button("🚨 Scan Queued Field Drafts & Auto-Quarantine", type="primary"):
+    if st.button("🚨 Scan & Quarantine Drafts", type="primary"):
         is_trodelvy_trigger = "TRODELVY" in trigger_event
         scanned_rows = []
         quarantined_count = 0
 
         for d in queued_drafts:
             row = dict(d)
-            if is_trodelvy_trigger and d["Brand"] == "TRODELVY" and "Stale" in d["Label Version Used"]:
-                row["Blast-Radius Status"] = "🛑 AUTO-QUARANTINED"
-                row["Action Taken"] = "Blocked CRM send; queued for re-generation on Jun 29 SPL"
+            if is_trodelvy_trigger and d["Brand"] == "TRODELVY" and "Stale" in d["Label Version"]:
+                row["Status"] = "🛑 QUARANTINED"
+                row["Action"] = "Blocked send; queued for Jun 29 SPL refresh"
                 quarantined_count += 1
             elif (not is_trodelvy_trigger) and d["Brand"] == "LIVDELZI" and "survival" in d["Claim Summary"].lower():
-                row["Blast-Radius Status"] = "🛑 AUTO-QUARANTINED"
-                row["Action Taken"] = "Blocked CRM send; flagged off-label survival framing for MLR"
+                row["Status"] = "🛑 QUARANTINED"
+                row["Action"] = "Blocked send; flagged off-label survival claim"
                 quarantined_count += 1
             else:
-                row["Blast-Radius Status"] = "✅ Safe (Unaffected)"
-                row["Action Taken"] = "No action needed — cleared for field use"
+                row["Status"] = "✅ Safe"
+                row["Action"] = "Cleared for field use"
             scanned_rows.append(row)
 
         k1, k2, k3 = st.columns(3)
-        k1.metric("Queued CRM Drafts Scanned", len(queued_drafts))
-        k2.metric("Stale / High-Risk Drafts Quarantined", quarantined_count, delta="Blocked before rep send", delta_color="inverse")
-        k3.metric("Manual MLR Audit Hours Saved", f"~{quarantined_count * 1.5:.1f} hrs / event")
+        k1.metric("Drafts Scanned", len(queued_drafts))
+        k2.metric("Auto-Quarantined", quarantined_count, delta="Blocked pre-send", delta_color="inverse")
+        k3.metric("MLR Audit Time Saved", f"~{quarantined_count * 1.5:.1f} hrs")
 
-        st.warning(
-            f"**Proactive Compliance:** Automatically quarantined **{quarantined_count} active CRM draft(s)** "
-            f"in <1 second and notified affected reps inside Salesforce/Veeva."
-        )
+        st.warning(f"Auto-quarantined **{quarantined_count}** queued CRM draft(s) and notified affected reps.")
         st.dataframe(pd.DataFrame(scanned_rows), use_container_width=True, hide_index=True)
 
     st.markdown("---")
 
-    # --- SECTION 2: FIELD EXPERIENCE INSIGHTS (BRAND MARKETING FEEDBACK) ---
-    st.markdown("### 2. Field Experience Insights (Closed-Loop to Brand Marketing)")
-    st.caption(
-        "At the individual rep level, a >25% brief rewrite signals a trust drop. Aggregated across 500 reps, "
-        "edit rates show Brand Marketing exactly which approved assets need a refresh—staying strictly inside "
-        "the orchestration and experience-intelligence lane."
-    )
+    # --- SECTION 2: FIELD CONTENT & MESSAGING INSIGHTS ---
+    st.subheader("Field Content & Messaging Insights")
+    st.caption("Aggregated rep rewrite rates (>25% edit distance) identifying approved assets that need a refresh.")
 
     live_major_rewrites = sum(
-        1 for r in st.session_state.edit_logs if "Major Rewrite" in r["trust_signal"]
+        1 for r in st.session_state.edit_logs if "Major Rewrite" in r["Signal"]
     )
 
     m1, m2, m3 = st.columns(3)
-    m1.metric("Active Field Reps Monitored", "500 (Simulated Rollup)")
-    m2.metric("Approved Assets Flagged for Refresh", "2 / 4")
-    m3.metric("Live Session Major Rewrites Logged", live_major_rewrites)
+    m1.metric("Reps Monitored", "500")
+    m2.metric("Assets Flagged for Refresh", "2 / 4")
+    m3.metric("Session Major Rewrites", live_major_rewrites)
 
     content_insights_df = pd.DataFrame([
         {
-            "Approved Asset / Message Block": "TRODELVY — 1L mTNBC Tolerability Talking Point",
+            "Approved Asset": "TRODELVY — 1L mTNBC Tolerability Talking Point",
             "Segment": "Oncology (US)",
-            "Field Usage (30d)": 412,
-            "Major Rewrite Rate (>25%)": "42.0% 🔴",
-            "Rep Acceptance Rate": "54%",
-            "Recommended Brand Marketing Action": "Refresh asset: Reps repeatedly add real-world G-CSF & loperamide management context.",
+            "30d Usage": 412,
+            "Major Rewrite Rate": "42.0% 🔴",
+            "Acceptance": "54%",
+            "Recommended Action": "Refresh asset: Reps repeatedly add real-world G-CSF & loperamide context.",
         },
         {
-            "Approved Asset / Message Block": "LIVDELZI — PBC UDCA-Inadequate Email Template",
+            "Approved Asset": "LIVDELZI — PBC UDCA-Inadequate Email Template",
             "Segment": "Hepatology (US)",
-            "Field Usage (30d)": 285,
-            "Major Rewrite Rate (>25%)": "38.0% 🔴",
-            "Rep Acceptance Rate": "58%",
-            "Recommended Brand Marketing Action": "Retire/revise template: High rep rejection rate; shorten opening and lead with ALP data.",
+            "30d Usage": 285,
+            "Major Rewrite Rate": "38.0% 🔴",
+            "Acceptance": "58%",
+            "Recommended Action": "Revise template: High rejection rate; shorten opening and lead with ALP data.",
         },
         {
-            "Approved Asset / Message Block": "TRODELVY — Boxed Warning Dosing Guide Card",
+            "Approved Asset": "TRODELVY — Boxed Warning Dosing Guide Card",
             "Segment": "Oncology (US)",
-            "Field Usage (30d)": 530,
-            "Major Rewrite Rate (>25%)": "6.5% 🟢",
-            "Rep Acceptance Rate": "91%",
-            "Recommended Brand Marketing Action": "Keep as-is: High field trust and minimal rep editing.",
+            "30d Usage": 530,
+            "Major Rewrite Rate": "6.5% 🟢",
+            "Acceptance": "91%",
+            "Recommended Action": "Keep as-is: High field trust and minimal editing.",
         },
         {
-            "Approved Asset / Message Block": "LIVDELZI — EU Peer Speaker Follow-Up Brief",
+            "Approved Asset": "LIVDELZI — EU Peer Speaker Follow-Up Brief",
             "Segment": "Hepatology (DE)",
-            "Field Usage (30d)": 164,
-            "Major Rewrite Rate (>25%)": "11.0% 🟢",
-            "Rep Acceptance Rate": "84%",
-            "Recommended Brand Marketing Action": "Keep as-is: Strong adoption across German hepatology territories.",
+            "30d Usage": 164,
+            "Major Rewrite Rate": "11.0% 🟢",
+            "Acceptance": "84%",
+            "Recommended Action": "Keep as-is: Strong adoption across DE territories.",
         },
     ])
     st.dataframe(content_insights_df, use_container_width=True, hide_index=True)
 
     if st.session_state.edit_logs:
-        st.markdown("**Live Session Revisions Captured from Tab 1**")
+        st.markdown("**Live Session Revisions (from Tab 1)**")
         st.dataframe(pd.DataFrame(st.session_state.edit_logs), use_container_width=True, hide_index=True)
