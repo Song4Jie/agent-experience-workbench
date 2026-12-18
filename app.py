@@ -505,14 +505,12 @@ def call_model_with_hard_timeout(model_name: str, prompt: str, timeout_sec: floa
     if genai is None:
         raise RuntimeError("google-genai package not installed")
     client = genai.Client(api_key=api_key)
-
-    def _invoke():
-        resp = client.models.generate_content(model=model_name, contents=prompt)
-        return resp.text
-
-    with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
-        future = pool.submit(_invoke)
+    pool = concurrent.futures.ThreadPoolExecutor(max_workers=1)
+    future = pool.submit(lambda: client.models.generate_content(model=model_name, contents=prompt).text)
+    try:
         return future.result(timeout=timeout_sec)
+    finally:
+        pool.shutdown(wait=False, cancel_futures=True)
 
 
 def build_cached_brief(hcp: dict, rl_decision: dict, omni_summary: dict, label_data: dict, drift_info: dict) -> str:
