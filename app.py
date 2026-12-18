@@ -532,30 +532,51 @@ def build_cached_brief(hcp: dict, rl_decision: dict, omni_summary: dict, label_d
             "  * Clicked Medscape **Dosing & G-CSF Guide** (5 days ago) and viewed a Doximity peer thread on **neutropenia management** (4 days ago).\n"
             "  * Cited neutropenia management as her top 1L barrier in a recent post-congress survey."
         )
+        if clean_ch == "Speaker Program Invite":
+            next_step = (
+                "  * **Channel Play (Peer Roundtable):** Invite her to next week's **1L mTNBC Peer Roundtable** "
+                "so she can hear real-world tolerability workflows directly from an experienced oncology peer."
+            )
+        else:
+            next_step = (
+                "  * **Workflow Support for Care Team:** Offer the approved **Dosing & AE Management Quick-Reference Card** "
+                "for her infusion nurses/APPs to standardize Day 1/8 monitoring and proactive AE protocols."
+            )
         talking_points = (
             "  * **Address Neutropenia Directly:** Lead with label-backed prophylaxis—primary **G-CSF** is recommended for patients at increased risk of febrile neutropenia; withhold for ANC < 1500/mm³.\n"
             "  * **Address Diarrhea Tolerability:** Clarify the proactive protocol—evaluate for infectious causes at onset and promptly initiate **loperamide** if negative.\n"
-            "  * **Anchor 1L mTNBC Fit:** Reconfirm single-agent (non-PD-1/PD-L1 candidates) vs. pembrolizumab combo (PD-L1 CPS ≥ 10) positioning."
+            f"{next_step}"
         )
+
     elif hcp["country"] == "DE":
         why_now = (
             "  * Attended the **PBC Hepatology Peer Speaker Program** (5 days ago) and read a Sermo thread on **UDCA-inadequate responders** (6 days ago).\n"
             "  * Previously requested approved clinical efficacy data only."
         )
         talking_points = (
-            "  * **Follow Up on Speaker Takeaways:** Ask what resonated from last week's PBC peer exchange and bridge to UDCA-inadequate patients.\n"
-            "  * **Stick Strictly to Approved Data:** Highlight ALP reduction in combination with UDCA (or monotherapy if UDCA-intolerant).\n"
-            "  * **Set Accurate Expectations:** Explicitly note accelerated approval—survival or liver decompensation prevention has not been demonstrated."
+            "  * **Bridge From Peer Exchange:** Ask what clinical questions stood out from last week's PBC program regarding UDCA-inadequate or UDCA-intolerant patients.\n"
+            "  * **Stick Strictly to Approved Endpoints:** Focus on **ALP reduction** and **pruritus** data, noting clearly that survival/decompensation outcomes are pending confirmatory trials and use is not recommended in decompensated cirrhosis.\n"
+            "  * **Offer High-Value Next Step:** Share the approved clinical data summary—and offer an **MSL introduction** if he has unsolicited questions on trial design or patient subgroups."
         )
+
     else:
         why_now = (
             "  * Missed last scheduled office visit (4 days ago); office staff requested a brief digital follow-up.\n"
             "  * Opened the **PBC Overview Email** (8 days ago), signaling active interest."
         )
+        if clean_ch == "Approved Email":
+            next_step = (
+                "  * **Channel Play (Approved Email):** Send the approved 1-page **Dosing & Patient Support/Hub Guide** "
+                "for his office staff to streamline prior authorizations, with an option to schedule a 5-minute check-in."
+            )
+        else:
+            next_step = (
+                "  * **Channel Play (Brief Check-In):** Honor the staff's time constraint with a focused 5-minute update, "
+                "and leave behind the **Dosing & Patient Support/Hub Guide** to help his staff with prior authorizations."
+            )
         talking_points = (
-            "  * **Keep It Brief & Focused:** Open by honoring the staff's request for a concise update on LIVDELZI for UDCA-inadequate PBC patients.\n"
-            "  * **Lead with Approved ALP Data:** Share the approved indication and note that survival/decompensation benefit is not yet demonstrated.\n"
-            "  * **Offer Next Step:** Offer the approved 1-page **Dosing & Patient Support/Hub Guide** for his staff to streamline prior authorizations, and confirm if a 5-minute virtual check-in next week works."
+            "  * **Lead With Concise Clinical Value:** Highlight **ALP reduction** in UDCA-inadequate PBC patients (with fair balance: survival/decompensation benefit is not yet demonstrated, and avoid in decompensated cirrhosis).\n"
+            f"{next_step}"
         )
 
     return (
@@ -564,7 +585,6 @@ def build_cached_brief(hcp: dict, rl_decision: dict, omni_summary: dict, label_d
         f"**Recommended Talking Points ({label_data['brand']})**\n{talking_points}\n\n"
         f"**Channel & Compliance ({clean_ch})**\n{compliance_block}\n"
     )
-
 
 def run_routed_generation(
     hcp: dict,
