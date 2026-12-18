@@ -33,7 +33,7 @@ VALID_CATEGORIES = {"Personal", "NPP", "Events", "Survey", "Social"}
 MOCK_HCPS = [
     {
         "hcp_id": "HCP_001",
-        "name": "Dr. Maya Patel",
+        "name": "Dr. Maya Alvarez",
         "specialty": "Medical Oncology",
         "therapeutic_area": "Oncology",
         "brand": "TRODELVY",
@@ -82,7 +82,7 @@ def _days_ago(n: int) -> str:
 def get_raw_vendor_feed() -> list[dict]:
     """Relative dates ensure the 14d NPP cap and 30d speaker cooldown stay live."""
     return [
-        # Dr. Maya Patel (US Oncology) — hits 3/3 14d NPP cap + 1 quarantined row
+        # Dr. Maya Alvarez (US Oncology) — hits 3/3 14d NPP cap + 1 quarantined row
         {
             "event_id": "EVT-101", "hcp_id": "HCP_001", "npi_id": "1234567890",
             "vendor_source": "Veeva Approved Email", "channel_category": "NPP",
@@ -1134,7 +1134,7 @@ with tab4:
 
     queued_drafts = [
         {
-            "Draft ID": "CRM-881", "Rep": "A. Chen (US-West)", "HCP": "Dr. Maya Patel",
+            "Draft ID": "CRM-881", "Rep": "A. Chen (US-West)", "HCP": "Dr. Maya Alvarez",
             "Brand": "TRODELVY", "Channel": "Approved Email (Queued)", "Label Version": "2026-06-24 (Stale)",
             "Claim Summary": "1L mTNBC efficacy + prior diarrhea management footnote",
         },
