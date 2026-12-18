@@ -168,8 +168,8 @@ def get_raw_vendor_feed() -> list[dict]:
 # =========================================================
 def get_privacy_regime(country: str) -> str:
     if country == "DE":
-        return "EU GDPR (Strict opt-in required; suppress promotional email if email_opt_in=False)"
-    return "US Pharma Opt-In & CAN-SPAM (Do NOT reference EU GDPR for US HCPs)"
+        return "EU GDPR (Strict opt-in required)"
+    return "US Pharma Opt-In & CAN-SPAM"
 
 
 def validate_vendor_feed(raw_feed: list[dict], hcp: dict) -> tuple[pd.DataFrame, pd.DataFrame]:
@@ -968,10 +968,10 @@ with tab1:
         with left:
             st.subheader("Agent Output")
             st.caption(f"Served by: {lr['served_by']}")
-            st.markdown(f"🎯 **Detected Friction:** `{lr['hcp']['detected_friction']}`")
             if lr["label_data"]["status"] != "verified":
                 st.error(lr["brief"])
             else:
+                st.markdown(f"🎯 **Detected Friction:** `{lr['hcp']['detected_friction']}`")
                 st.info(lr["brief"])
 
             if lr["drift_info"]["drift_detected"]:
