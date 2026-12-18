@@ -555,7 +555,7 @@ def build_cached_brief(hcp: dict, rl_decision: dict, omni_summary: dict, label_d
         talking_points = (
             "  * **Keep It Brief & Focused:** Open by honoring the staff's request for a concise update on LIVDELZI for UDCA-inadequate PBC patients.\n"
             "  * **Lead with Approved ALP Data:** Share the approved indication and note that survival/decompensation benefit is not yet demonstrated.\n"
-            "  * **Offer Next Step:** Confirm whether a short follow-up with the full Prescribing Information is helpful."
+            "  * **Offer Next Step:** Offer the approved 1-page **Dosing & Patient Support/Hub Guide** for his staff to streamline prior authorizations, and confirm if a 5-minute virtual check-in next week works."
         )
 
     return (
